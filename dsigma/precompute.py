@@ -12,7 +12,11 @@ from astropy_healpix import HEALPix
 
 from . import default_cosmology
 from .helpers import in_degrees, interpolate_over_redshift
-from .physics import critical_surface_density, effective_critical_surface_density
+from .physics import (
+    critical_surface_density,
+    effective_critical_surface_density,
+    f_c_eff,
+)
 from .precompute_engine import precompute_engine
 
 __all__ = ["mean_photo_z_offset", "photo_z_dilution_factor", "precompute"]
@@ -386,12 +390,24 @@ def precompute(
                 comoving=comoving,
             )
 
+        def _f_c_eff(z_l, z_bin):
+            return f_c_eff(
+                z_l, table_n['z'], table_n['n'][:, z_bin],
+                 cosmology=cosmology, comoving=comoving)
+
+
         sigma_crit_eff_inv = np.zeros(len(table_l) * n_bins, dtype=np.float64)
+
+        f_c_eff_arr = np.zeros(len(table_l) * n_bins, dtype=np.float64)
 
         for z_bin in range(n_bins):
             sigma_crit_eff_inv[z_bin::n_bins] = interpolate_over_redshift(
                 _inverse_effective_critical_surface_density, table_engine_l["z"], z_bin
             ).value
+
+            f_c_eff_arr[z_bin::n_bins] = interpolate_over_redshift(
+                _f_c_eff,
+                table_engine_l['z'], z_bin).value
 
         with np.errstate(divide="ignore"):
             sigma_crit_eff = np.where(
@@ -403,6 +419,9 @@ def precompute(
         table_engine_l["sigma_crit_eff"] = np.ascontiguousarray(
             sigma_crit_eff, dtype=np.float64
         )
+
+        table_engine_l['f_c_eff'] = np.ascontiguousarray(
+            f_c_eff_arr, dtype=np.float64)
 
     # Create arrays that will hold the final results.
     table_engine_r = {}
@@ -418,6 +437,10 @@ def precompute(
         'sum w_ls / theta'
     ]
 
+    # check if we are computing f_c
+    if 'f_c_eff' in table_engine_l:
+        key_list.append('sum w_ls f_c')
+        
     for table_s_key, table_r_key in zip(
         ["m", "e_rms", "m_sel", "R_11"],
         ["sum w_ls m", "sum w_ls (1 - e_rms^2)", "sum w_ls m_sel", "sum w_ls R_T"],

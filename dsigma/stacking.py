@@ -15,6 +15,7 @@ __all__ = [
     "boost_factor",
     "effective_mean_radius",
     "excess_surface_density",
+    "f_c_factor",
     "lens_magnification_bias",
     "matrix_shear_response_factor",
     "mean_critical_surface_density",
@@ -28,7 +29,6 @@ __all__ = [
     "shear_responsivity_factor",
     "tangential_shear",
 ]
-
 
 def check_required_columns(table, keys):
     """Convenience function to check that a table has the required columns.
@@ -412,6 +412,24 @@ def effective_mean_radius(table_l, key):
     inv_rad = np.dot(table_l['w_sys'].data, table_l[key].quantity) / np.dot(table_l['w_sys'].data, table_l['sum w_ls'].data)
     return 1/inv_rad 
 
+def f_c_factor(table_l):
+    """Compute the stacked f_c correction factor (eq. 12b of Mahony+2024).
+
+    Parameters
+    ----------
+    table_l : astropy.table.Table
+        Precompute results for the lenses.
+
+    Returns
+    -------
+    f_c : numpy.ndarray
+        The f_c factor in each radial bin.
+
+    """
+    check_required_columns(table_l, ['w_sys', 'sum w_ls f_c', 'sum w_ls'])
+    return (np.dot(table_l['w_sys'].data, table_l['sum w_ls f_c'].data) /
+            np.dot(table_l['w_sys'].data, table_l['sum w_ls'].data))
+
 
 
 def tangential_shear(
@@ -550,6 +568,7 @@ def tangential_shear(
     return result
 
 
+
 def excess_surface_density(
     table_l,
     table_r=None,
@@ -560,9 +579,11 @@ def excess_surface_density(
     shear_responsivity_correction=False,
     selection_bias_correction=False,
     random_subtraction=False,
+    fc_factor=False,
     cross_component=False,
     return_table=False,
 ):
+
     """Compute the mean excess surface density with corrections, if applicable.
 
     Parameters
@@ -594,6 +615,9 @@ def excess_surface_density(
         if a random catalog is provided. Default is ``False``.
     cross component : bool, optional
         If True, compute for cross component. Default is False
+    fc_factor : bool, optional
+        If ''True``, return a column with the stacked f_c factor. Default is
+        ``False``
     return_table : bool, optional
         If ``True``, return a table with many intermediate steps of the
         computation. Otherwise, a simple array with just the final excess
@@ -671,6 +695,9 @@ def excess_surface_density(
         result["f_bias"] = photo_z_dilution_factor(table_l)
         result[f"ds_{shear_component}"] *= result["f_bias"]
 
+    if fc_factor:
+        result['fc'] = f_c_factor(table_l)
+        
     if random_subtraction:
         if table_r is None:
             msg = (
