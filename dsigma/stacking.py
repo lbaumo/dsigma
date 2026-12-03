@@ -12,7 +12,7 @@ from .physics import lens_magnification_shear_bias, mpc_per_degree
 
 __all__ = ['boost_factor', 'excess_surface_density', 'lens_magnification_bias',
            'matrix_shear_response_factor', 'mean_critical_surface_density',
-           'mean_lens_redshift', 'mean_source_redshift', 'number_of_pairs',
+           'mean_lens_redshift', 'mean_source_redshift', 'number_of_pairs', 'mean_inverse_radius',
            'photo_z_dilution_factor', 'raw_excess_surface_density',
            'raw_tangential_shear', 'scalar_shear_response_factor',
            'shear_responsivity_factor', 'tangential_shear']
@@ -340,6 +340,42 @@ def lens_magnification_bias(table_l, alpha_l,
     return gt * mean_critical_surface_density(
         table_l, photo_z_dilution_correction=photo_z_dilution_correction)
 
+def effective_mean_radius(table_l, key):
+    r"""Compute the weighted harmonic mean.
+
+    The average is taken over all lens-source pairs in each radial bin,
+    weighting each pair by :math:`w_{\rm sys} w_{\rm ls}`, the same weights
+    used for the tangential shear and excess surface density.
+
+    Parameters
+    ----------
+    table_l : astropy.table.Table
+        Precompute results for the lenses.
+    key : string
+        radius key from table_l that you want to average
+
+    Returns
+    -------
+    rp : astropy.units.quantity.Quantity
+        Hormonic mean of radius in each bin in units from precompute.
+
+    Raises
+    ------
+    ValueError
+        If ``key`` is not one of the supported columns.
+
+    """
+    if key not in ['sum w_ls / theta', 'sum w_ls / rp']:
+        msg = ("`key` must be 'sum w_ls / theta' or 'sum w_ls / rp'. "
+               f"Received {key!r}.")
+        raise ValueError(msg)
+
+    check_required_columns(table_l, ['w_sys', 'sum w_ls', key])
+    
+    inv_rad = np.dot(table_l['w_sys'].data, table_l[key].quantity) / np.dot(table_l['w_sys'].data, table_l['sum w_ls'].data)
+    return 1/inv_rad 
+
+
 
 def tangential_shear(table_l, table_r=None, boost_correction=False,
                      scalar_shear_response_correction=False,
@@ -400,6 +436,9 @@ def tangential_shear(table_l, table_r=None, boost_correction=False,
 
     result['rp_min'] = table_l.meta['bins'][:-1]
     result['rp_max'] = table_l.meta['bins'][1:]
+    result['thetap'] = effective_mean_radius(table_l, 'sum w_ls / theta')
+    if 'sum w_ls / rp' in table_l.colnames:
+        result['rp'] = effective_mean_radius(table_l, 'sum w_ls / rp')
     result['n_pairs'] = number_of_pairs(table_l)
     result['gt_raw'] = raw_tangential_shear(table_l)
     result['gt'] = raw_tangential_shear(table_l)
@@ -517,6 +556,9 @@ def excess_surface_density(table_l, table_r=None,
 
     result['rp_min'] = table_l.meta['bins'][:-1]
     result['rp_max'] = table_l.meta['bins'][1:]
+    result['thetap'] = effective_mean_radius(table_l, 'sum w_ls / theta')
+    if 'sum w_ls / rp' in table_l.colnames:
+        result['rp'] = effective_mean_radius(table_l, 'sum w_ls / rp')
     result['n_pairs'] = number_of_pairs(table_l)
     result['ds_raw'] = raw_excess_surface_density(table_l)
     result['ds'] = raw_excess_surface_density(table_l)

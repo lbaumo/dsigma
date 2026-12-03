@@ -351,7 +351,7 @@ def precompute(
     n_results = len(table_l) * (len(bins) - 1)
 
     key_list = ['sum 1', 'sum w_ls', 'sum w_ls e_t', 'sum w_ls z_s',
-                'sum w_ls e_t sigma_crit', 'sum w_ls sigma_crit']
+                'sum w_ls e_t sigma_crit', 'sum w_ls sigma_crit', 'sum w_ls / theta']
 
     for table_s_key, table_r_key in zip(
         ['m', 'e_rms', 'm_sel', 'R_11'],
@@ -370,7 +370,9 @@ def precompute(
 
     try:
         theta_bins = np.tile(bins.to(u.rad).value, len(table_l))
+        angular_bins = True
     except UnitConversionError:
+        angular_bins = False
         bins = bins.to(u.Mpc / cu.littleh, cu.with_H0(cosmology.H0))
         theta_bins = (np.tile(bins.value, len(table_l)) /
                       np.repeat(table_engine_l['d_com'], len(bins))).flatten()
@@ -426,6 +428,24 @@ def precompute(
             table_l[key], cu.littleh * u.Msun / u.pc**2, copy=False)
 
     table_l['sum w_ls z_l'] = table_l['z'][:, np.newaxis] * table_l['sum w_ls']
+
+    # The radial unit will depend on unit specified for radial bins.
+    # if bins are in angular units, convert inverse angular separations (in 1/rad) to these
+    # If units are physical, convert it into a sum over inverse projected radii in h/Mpc.   
+    # if Comoving,  rp = theta * d_com for comoving
+    table_l['sum w_ls / theta'] = u.Quantity(
+        table_l['sum w_ls / theta'], 1 / u.rad, copy=False)
+    if angular_bins:
+        table_l['sum w_ls / theta'] = table_l[
+            'sum w_ls / theta'].quantity.to(1 / bins.unit)
+    else:
+        d_com_l = np.array(table_engine_l['d_com'])[inv_argsort_pix_l]
+        factor = 1.0 / d_com_l
+        if not comoving:
+            factor = factor * (1 + table_l['z'].data)
+        table_l['sum w_ls / rp'] = u.Quantity(
+            table_l['sum w_ls / theta'].data * factor[:, np.newaxis],
+            cu.littleh / u.Mpc, copy=False)
 
     if table_c is not None:
         f_bias = interpolate_over_redshift(

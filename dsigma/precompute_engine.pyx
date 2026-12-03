@@ -3,7 +3,7 @@
 """Main computational loop for dsigma."""
 
 import queue as Queue
-from libc.math cimport sin, cos, sqrt, fmax, pow
+from libc.math cimport sin, cos, sqrt, fmax, pow, asin
 
 import numpy as np
 from astropy import constants as c
@@ -130,6 +130,7 @@ def precompute_engine(
     cdef double[::1] sum_w_ls_e_t_sigma_crit = table_r['sum w_ls e_t sigma_crit']
     cdef double[::1] sum_w_ls_sigma_crit = table_r['sum w_ls sigma_crit']
     cdef double[::1] sum_w_ls_z_s = table_r['sum w_ls z_s']
+    cdef double[::1] sum_w_ls_inv_theta = table_r['sum w_ls / theta']
     cdef double[::1] sum_w_ls_m
     if has_m:
         sum_w_ls_m = table_r['sum w_ls m']
@@ -302,6 +303,7 @@ def precompute_engine(
                     sum_w_ls_e_t_sigma_crit[offset_result + i_bin] += summand
                     sum_w_ls_z_s[offset_result + i_bin] += w_ls * z_s[i_s]
                     sum_w_ls_sigma_crit[offset_result + i_bin] += w_ls * sigma_crit
+                    sum_w_ls_inv_theta[offset_result + i_bin] += w_ls / (2.0 * asin(0.5 * sqrt(chord_sq_ls)))
                     if has_m:
                         sum_w_ls_m[offset_result + i_bin] += w_ls * m[i_s]
                     if has_e_rms:
