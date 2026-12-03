@@ -10,12 +10,24 @@ from astropy.units import UnitConversionError
 
 from .physics import lens_magnification_shear_bias, mpc_per_degree
 
-__all__ = ['boost_factor', 'excess_surface_density', 'lens_magnification_bias',
-           'matrix_shear_response_factor', 'mean_critical_surface_density',
-           'mean_lens_redshift', 'mean_source_redshift', 'number_of_pairs', 'mean_inverse_radius',
-           'photo_z_dilution_factor', 'raw_excess_surface_density',
-           'raw_tangential_shear', 'scalar_shear_response_factor',
-           'shear_responsivity_factor', 'tangential_shear']
+__all__ = [
+    'boost_factor',
+    'effective_mean_radius',
+    'excess_surface_density',
+    'lens_magnification_bias',
+    'matrix_shear_response_factor',
+    'mean_critical_surface_density',
+    'mean_lens_redshift',
+    'mean_source_redshift',
+    'effective_mean_radius',
+    'number_of_pairs',
+    'photo_z_dilution_factor',
+    'raw_excess_surface_density',
+    'raw_tangential_shear',
+    'scalar_shear_response_factor',
+    'shear_responsivity_factor',
+    'tangential_shear',
+]
 
 
 def check_required_columns(table, keys):
