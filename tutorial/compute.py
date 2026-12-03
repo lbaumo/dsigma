@@ -3,13 +3,16 @@ import os
 
 import numpy as np
 from astropy import units as u
-from astropy.cosmology import units as cu
 from astropy.cosmology import Planck15
+from astropy.cosmology import units as cu
 from astropy.table import Table, vstack
 
+from dsigma.jackknife import (
+    compress_jackknife_fields,
+    compute_jackknife_fields,
+    jackknife_resampling,
+)
 from dsigma.precompute import precompute
-from dsigma.jackknife import compress_jackknife_fields
-from dsigma.jackknife import compute_jackknife_fields, jackknife_resampling
 from dsigma.stacking import excess_surface_density
 
 parser = argparse.ArgumentParser(
