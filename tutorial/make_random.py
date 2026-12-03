@@ -29,11 +29,11 @@ def main():
     # define output name
     output_name = paths["output"]
 
-    # add mass proxy to group catalog
-    alpha = 0.94
-    beta = -0.24
-    lum_r = np.log10(np.array(groups["LumBfunc"]))
-    groups["mass_lum"] = ((lum_r - 12) - beta) / alpha + 14.0 - 2.0 * np.log10(0.7)
+    #### add mass proxy to group catalog this is done with a corrected function
+    #alpha = 0.94
+    #beta = -0.24
+    #lum_r = np.log10(np.array(groups["LumBfunc"]))
+    #groups["mass_lum"] = ((lum_r - 12) - beta) / alpha + 14.0 - 2.0 * np.log10(0.7)
 
     # footprint
     gals = Table.read(paths["sources"])

@@ -12,8 +12,7 @@ from astropy_healpix import HEALPix
 
 from . import default_cosmology
 from .helpers import in_degrees, interpolate_over_redshift
-from .physics import (critical_surface_density,
-                      effective_critical_surface_density)
+from .physics import critical_surface_density, effective_critical_surface_density
 from .precompute_engine import precompute_engine
 
 __all__ = ["mean_photo_z_offset", "photo_z_dilution_factor", "precompute"]
@@ -414,6 +413,7 @@ def precompute(
         "sum w_ls",
         "sum w_ls e_t",
         "sum w_ls z_s",
+        "sum w_ls 1/r"
         "sum w_ls e_t sigma_crit",
         "sum w_ls sigma_crit",
     ]
