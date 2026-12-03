@@ -11,7 +11,9 @@ from astropy.units import UnitConversionError
 from .physics import lens_magnification_shear_bias, mpc_per_degree
 
 __all__ = [
+
     "boost_factor",
+    "effective_mean_radius",
     "excess_surface_density",
     "lens_magnification_bias",
     "matrix_shear_response_factor",
@@ -375,6 +377,42 @@ def lens_magnification_bias(
         table_l, photo_z_dilution_correction=photo_z_dilution_correction
     )
 
+def effective_mean_radius(table_l, key):
+    r"""Compute the weighted harmonic mean.
+
+    The average is taken over all lens-source pairs in each radial bin,
+    weighting each pair by :math:`w_{\rm sys} w_{\rm ls}`, the same weights
+    used for the tangential shear and excess surface density.
+
+    Parameters
+    ----------
+    table_l : astropy.table.Table
+        Precompute results for the lenses.
+    key : string
+        radius key from table_l that you want to average
+
+    Returns
+    -------
+    rp : astropy.units.quantity.Quantity
+        Hormonic mean of radius in each bin in units from precompute.
+
+    Raises
+    ------
+    ValueError
+        If ``key`` is not one of the supported columns.
+
+    """
+    if key not in ['sum w_ls / theta', 'sum w_ls / rp']:
+        msg = ("`key` must be 'sum w_ls / theta' or 'sum w_ls / rp'. "
+               f"Received {key!r}.")
+        raise ValueError(msg)
+
+    check_required_columns(table_l, ['w_sys', 'sum w_ls', key])
+    
+    inv_rad = np.dot(table_l['w_sys'].data, table_l[key].quantity) / np.dot(table_l['w_sys'].data, table_l['sum w_ls'].data)
+    return 1/inv_rad 
+
+
 
 def tangential_shear(
     table_l,
@@ -453,6 +491,10 @@ def tangential_shear(
     result[f"g{shear_component}"] = raw_tangential_shear(table_l, shear_component)
     result["z_l"] = mean_lens_redshift(table_l)
     result["z_s"] = mean_source_redshift(table_l)
+    result['thetap'] = effective_mean_radius(table_l, 'sum w_ls / theta')
+    if 'sum w_ls / rp' in table_l.colnames:
+        result['rp'] = effective_mean_radius(table_l, 'sum w_ls / rp')
+
 
     if boost_correction:
         if table_r is None:
@@ -577,8 +619,6 @@ def excess_surface_density(
         warn(msg, stacklevel=2)
 
     result = Table()
-
-    result = Table()
     if cross_component:
         shear_component = "x"
     else:
@@ -595,6 +635,9 @@ def excess_surface_density(
     )
     result["z_l"] = mean_lens_redshift(table_l)
     result["z_s"] = mean_source_redshift(table_l)
+    result['thetap'] = effective_mean_radius(table_l, 'sum w_ls / theta')
+    if 'sum w_ls / rp' in table_l.colnames:
+        result['rp'] = effective_mean_radius(table_l, 'sum w_ls / rp')
 
     if boost_correction:
         if table_r is None:
