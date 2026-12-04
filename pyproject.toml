@@ -8,15 +8,16 @@ description = "A Galaxy-Galaxy Lensing Python Package"
 requires-python = ">=3.11"
 authors = [
   {name = "Johannes U. Lange", email = "jlange@american.edu"},
-  {name = "Song Huang", email = "shuang@tsinghua.edu.cn"}
+  {name = "Song Huang", email = "shuang@tsinghua.edu.cn"},
+  {name = "Alexie Leauthaud", email = "alexie@ucsc.edu"}
 ]
 readme = "README.md"
 keywords = ["astronomy", "weak-lensing"]
 license = "MIT"
 dependencies = [
-  "astropy",
+  "astropy>=8.0.0",
   "astropy-healpix",
-  "numpy",
+  "numpy>=2.0.1",
   "scikit-learn",
   "scipy",
   "tqdm"
@@ -24,16 +25,13 @@ dependencies = [
 dynamic = ["version"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
-  "Programming Language :: Python :: 3.14",
   "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering :: Astronomy",
   "Intended Audience :: Science/Research"]
 
 [project.optional-dependencies]
 process = ["h5py>=3.0.0"]
+tests = ["camb", "pytest", "treecorr"]
 
 [project.urls]
 Homepage = "https://github.com/johannesulf/dsigma"
@@ -61,3 +59,10 @@ extra-compile-args = ["-O2"]
 
 [tool.setuptools.packages.find]
 include = ["dsigma*"]
+
+[tool.cibuildwheel]
+test-requires = ["pytest"]
+test-command = "pytest {project}/tests"
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]

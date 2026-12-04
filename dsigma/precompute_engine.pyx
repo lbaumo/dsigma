@@ -3,9 +3,8 @@
 
 """Main computational loop for dsigma."""
 
-import queue as Queue
+from libc.math cimport sin, cos, sqrt, fmax, pow, asin
 
-from libc.math cimport cos, fmax, pow, sin, sqrt, asin
 
 import numpy as np
 from astropy import constants as c
@@ -17,12 +16,13 @@ from tqdm import tqdm
 
 cdef double sigma_crit_factor = (
     1e-6 * c.c**2 / (4 * np.pi * c.G)).to(u.Msun / u.pc).value
-cdef double dx, dy, dz
 
 cdef double _chord_sq(double sin_ra_1, double cos_ra_1, double sin_dec_1,
                       double cos_dec_1, double sin_ra_2, double cos_ra_2,
                       double sin_dec_2, double cos_dec_2) noexcept:
     """Calculate the chord distance between two points on a unit sphere."""
+
+    cdef double dx, dy, dz
 
     dx = cos_ra_1 * cos_dec_1 - cos_ra_2 * cos_dec_2
     dy = sin_ra_1 * cos_dec_1 - sin_ra_2 * cos_dec_2
@@ -33,7 +33,7 @@ cdef double _chord_sq(double sin_ra_1, double cos_ra_1, double sin_dec_1,
 
 def precompute_engine(
         pix_l, n_pix_l, pix_s, n_pix_s, chord_sq_bins, table_l, table_s,
-        table_r, bint comoving, float weighting, int nside, queue,
+        table_r, bint comoving, float weighting, int nside, counter,
         progress_bar=False):
     """Sum over all lens-source pairs.
 
@@ -43,9 +43,9 @@ def precompute_engine(
         HEALPix pixels containing lenses.
     n_pix_l : numpy.ndarray
         Number of lenses in each HEALPix pixel.
-    pix_l : numpy.ndarray
+    pix_s : numpy.ndarray
         HEALPix pixels containing sources.
-    n_pix_l : numpy.ndarray
+    n_pix_s : numpy.ndarray
         Number of sources in each HEALPix pixel.
     chord_sq_bins : numpy.ndarray
         Angular bins for all lenses defined via chord distances. Has length
@@ -64,14 +64,14 @@ def precompute_engine(
         surface density. A natural choice is -2 which minimizes shape noise.
     nside : int
         nside parameter used by HEALPix.
-    queue : queue.Queue or multiprocessing.Queue
-        Queue tracking which lens pixels remain to be processed.
+    counter : multiprocessing.Value
+        Shared counter used to track progress between processes.
     progress_bar : bool, optional
         Whether to show a progress bar tracking the processed lens pixels.
 
     """
-    cdef long[::1] n_pix_l_c = n_pix_l
-    cdef long[::1] n_pix_s_c = n_pix_s
+    cdef long long[::1] n_pix_l_c = n_pix_l
+    cdef long long[::1] n_pix_s_c = n_pix_s
 
     cdef double[::1] z_l = table_l['z']
     cdef double[::1] z_s = table_s['z']
@@ -99,9 +99,11 @@ def precompute_engine(
     cdef double f_c
     cdef int n_z_bins = 0
     cdef double[::1] sigma_crit_eff
+
     cdef double[::1] f_c_eff
     cdef double[::1] sum_w_ls_fc
-    cdef long[::1] z_bin
+    cdef long long[::1] z_bin
+
     if has_sigma_crit_eff:
         n_z_bins = len(table_l['sigma_crit_eff']) // len(table_l['z'])
         sigma_crit_eff = table_l['sigma_crit_eff']
@@ -135,7 +137,7 @@ def precompute_engine(
 
     cdef double[::1] chord_sq_bins_c = chord_sq_bins
 
-    cdef long[::1] sum_1 = table_r['sum 1']
+    cdef long long[::1] sum_1 = table_r['sum 1']
     cdef double[::1] sum_w_ls = table_r['sum w_ls']
     cdef double[::1] sum_w_ls_e_t = table_r['sum w_ls e_t']
     cdef double[::1] sum_w_ls_e_t_sigma_crit = table_r['sum w_ls e_t sigma_crit']
@@ -164,13 +166,8 @@ def precompute_engine(
         sum_w_ls_R_T = table_r['sum w_ls R_T']
 
     hp = HEALPix(nside, order='ring')
-    lon_pix, lat_pix = hp.healpix_to_lonlat(np.arange(hp.npix))
-    x_pix = np.cos(lon_pix) * np.cos(lat_pix)
-    y_pix = np.sin(lon_pix) * np.cos(lat_pix)
-    z_pix = np.sin(lat_pix)
-    xyz_pix = np.array([x_pix, y_pix, z_pix]).T
-    xyz_pix_l = xyz_pix[pix_l]
-    xyz_pix_s = xyz_pix[pix_s]
+    xyz_pix_l = np.column_stack(hp.healpix_to_xyz(pix_l))
+    xyz_pix_s = np.column_stack(hp.healpix_to_xyz(pix_s))
     kdtree = cKDTree(xyz_pix_s)
     cdef double[::1] x_pix_l = np.ascontiguousarray(xyz_pix_l[:, 0])
     cdef double[::1] y_pix_l = np.ascontiguousarray(xyz_pix_l[:, 1])
@@ -179,10 +176,12 @@ def precompute_engine(
     cdef double[::1] y_pix_s = np.ascontiguousarray(xyz_pix_s[:, 1])
     cdef double[::1] z_pix_s = np.ascontiguousarray(xyz_pix_s[:, 2])
 
-    cdef long i_pix_l, i_l, i_l_min, i_l_max
-    cdef long i_pix_s, i_s, i_s_min, i_s_max
-    cdef long i_bin, n_bins = len(chord_sq_bins) // len(table_l['z']) - 1
-    cdef long offset_bin, offset_result
+
+    cdef long long i_pix_l, i_pix_l_max = len(pix_l) - 1, i_l, i_l_min, i_l_max
+    cdef long long i_pix_s, i_s, i_s_min, i_s_max
+    cdef int i_bin, n_bins = len(chord_sq_bins) // len(table_l['z'])  - 1
+    cdef long long offset_bin, offset_result
+
     cdef double chord_sq_pix_max, chord_sq_pix_min, chord_sq_ls
     cdef double sin_ra_l_minus_ra_s, cos_ra_l_minus_ra_s
     cdef double sin_2phi, cos_2phi, tan_phi, tan_phi_num, tan_phi_den, e_t, e_x
@@ -198,10 +197,12 @@ def precompute_engine(
 
     while True:
 
-        # Check whether there is still a lens pixel in the queue.
-        try:
-            i_pix_l = queue.get(timeout=0.5)
-        except Queue.Empty:
+        # Get the next lens pixel to process.
+        with counter.get_lock():
+            i_pix_l = counter.value
+            counter.value += 1
+
+        if i_pix_l > i_pix_l_max:
             break
 
         if i_pix_l == 0:
@@ -349,7 +350,7 @@ def precompute_engine(
                     if has_R_matrix:
                         sum_w_ls_R_T[offset_result + i_bin] += w_ls * (
                             R_11[i_s] * cos_2phi * cos_2phi +
-                            R_22[i_s] * sin_2phi * sin_2phi +
+                            R_22[i_s] * sin_2phi * sin_2phi -
                             (R_12[i_s] + R_21[i_s]) * sin_2phi * cos_2phi)
 
         if progress_bar:

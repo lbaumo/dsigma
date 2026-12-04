@@ -1,14 +1,16 @@
 import numpy as np
 import pytest
 
-import treecorr
 from astropy import units as u
 from astropy.cosmology import FlatLambdaCDM, WMAP7
 from astropy.cosmology import units as cu
 from astropy.table import Table
 
 from dsigma import physics, precompute, stacking
-from fixtures import test_catalogs
+from test_fixtures import test_catalogs
+
+
+treecorr = pytest.importorskip('treecorr')
 
 
 @pytest.mark.parametrize('n_jobs', [1, 2])

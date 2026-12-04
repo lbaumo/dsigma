@@ -1,7 +1,6 @@
 """Module for pre-computing lensing results."""
 
 import multiprocessing as mp
-import queue
 import warnings
 
 import numpy as np
@@ -11,6 +10,7 @@ from astropy.units import UnitConversionError
 from astropy_healpix import HEALPix
 
 from . import default_cosmology
+<<<<<<< HEAD
 from .helpers import in_degrees, interpolate_over_redshift
 from .physics import (
     critical_surface_density,
@@ -20,6 +20,13 @@ from .physics import (
 from .precompute_engine import precompute_engine
 
 __all__ = ["mean_photo_z_offset", "photo_z_dilution_factor", "precompute"]
+=======
+from .helpers import check_table, in_degrees, interpolate_over_redshift
+from .physics import critical_surface_density, effective_critical_surface_density
+from .precompute_engine import precompute_engine
+
+__all__ = ['precompute']
+>>>>>>> main
 
 
 def photo_z_dilution_factor(z_l, table_c, cosmology=None, weighting=-2):
@@ -152,8 +159,12 @@ def get_raw_multiprocessing_array(array):
 
     """
     array_mp = mp.RawArray(
+<<<<<<< HEAD
         "l" if np.issubdtype(array.dtype, np.integer) else "d", len(array)
     )
+=======
+        'q' if np.issubdtype(array.dtype, np.integer) else 'd', len(array))
+>>>>>>> main
     array_np = np.ctypeslib.as_array(array_mp)
     array_np[:] = array
 
@@ -230,6 +241,8 @@ def precompute(
     ------
     ValueError
         If there are problems in the input.
+    RuntimeError
+        If a worker process issues a non-zero exit code.
 
     """
     cosmology = default_cosmology if cosmology is None else cosmology
@@ -242,7 +255,15 @@ def precompute(
         msg = "Input lens redshifts must all be non-negative."
         raise ValueError(msg)
 
+<<<<<<< HEAD
     if not isinstance(nside, int) or not np.isin(nside, 2 ** np.arange(15)):
+=======
+    if not np.all(bins[1:] > bins[:-1]):
+        msg = "`bins` must be sorted in ascending order."
+        raise ValueError(msg)
+
+    if not isinstance(nside, int) or not np.isin(nside, 2**np.arange(15)):
+>>>>>>> main
         msg = f"nside must be a positive power of 2. Received {nside}."
         raise ValueError(msg)
 
@@ -287,7 +308,22 @@ def precompute(
         )
         raise ValueError(msg)
 
+<<<<<<< HEAD
     hp = HEALPix(nside, order="ring")
+=======
+    check_table(table_l, ['ra', 'dec', 'z'])
+    check_table(table_s, ['ra', 'dec', 'w', 'e_1', 'e_2'])
+    check_table(table_s, [
+        'm', 'e_rms', 'm_sel', 'R_11', 'R_22', 'R_12', 'R_21', 'z', 'z_bin',
+        'z_l_max'], ignore_missing=True)
+    if table_c is not None:
+        check_table(table_c, ['z', 'z_true', 'w', 'w_sys'])
+        check_table(table_c, ['z_l_max'], ignore_missing=True)
+    if table_n is not None:
+        check_table(table_n, ['z', 'n'])
+
+    hp = HEALPix(nside, order='ring')
+>>>>>>> main
 
     pix_l = hp.lonlat_to_healpix(
         in_degrees(table_l["ra"].quantity), in_degrees(table_l["dec"].quantity)
@@ -427,6 +463,7 @@ def precompute(
     table_engine_r = {}
     n_results = len(table_l) * (len(bins) - 1)
 
+<<<<<<< HEAD
     key_list = [
         "sum 1",
         "sum w_ls",
@@ -436,6 +473,13 @@ def precompute(
         "sum w_ls sigma_crit",
         'sum w_ls / theta'
     ]
+=======
+    key_list = ['sum 1', 'sum w_ls', 'sum w_ls e_t', 'sum w_ls z_s',
+                'sum w_ls e_t sigma_crit', 'sum w_ls sigma_crit']
+    for key in key_list:
+        if key in table_l.colnames:
+            table_l.remove_column(key)
+>>>>>>> main
 
     # check if we are computing f_c
     if 'f_c_eff' in table_engine_l:
@@ -447,6 +491,8 @@ def precompute(
     ):
         if table_s_key in table_s.colnames:
             key_list.append(table_r_key)
+        if table_r_key in table_l.colnames:
+            table_l.remove_column(table_r_key)
 
     # put cross component here
     if include_cross_component:
@@ -465,12 +511,19 @@ def precompute(
         theta_bins = np.tile(bins.to(u.rad).value, len(table_l))
         angular_bins = True
     except UnitConversionError:
+<<<<<<< HEAD
         angular_bins = False
         bins = bins.to(u.Mpc / cu.littleh, cu.with_H0(cosmology.H0))
         theta_bins = (
             np.tile(bins.value, len(table_l))
             / np.repeat(table_engine_l["d_com"], len(bins))
         ).flatten()
+=======
+        theta_bins = (
+            np.tile(bins.to(u.Mpc / cu.littleh, cu.with_H0(
+                cosmology.H0)).value, len(table_l)) /
+            np.repeat(table_engine_l['d_com'], len(bins))).flatten()
+>>>>>>> main
         if not comoving:
             theta_bins *= (1 + np.repeat(table_engine_l["z"], len(bins))).flatten()
 
@@ -486,11 +539,10 @@ def precompute(
             for key in table_engine:
                 table_engine[key] = get_raw_multiprocessing_array(table_engine[key])
 
-    # Create a queue that holds all the pixels containing lenses.
-    q = queue.Queue() if n_jobs == 1 else mp.Queue()
-    for i in range(len(pix_l)):
-        q.put(i)
+    # Create a counter shared between processes.
+    counter = mp.Value('q', 0)
 
+<<<<<<< HEAD
     args = (
         pix_l,
         n_pix_l,
@@ -505,6 +557,11 @@ def precompute(
         nside,
         q,
     )
+=======
+    args = (pix_l, n_pix_l, pix_s, n_pix_s, chord_sq_bins, table_engine_l,
+            table_engine_s, table_engine_r, comoving, weighting, nside,
+            counter)
+>>>>>>> main
 
     if n_jobs == 1:
         precompute_engine(*args, progress_bar=progress_bar)
@@ -518,8 +575,13 @@ def precompute(
             )
             process.start()
             processes.append(process)
-        for i in range(n_jobs):
-            processes[i].join()
+        for process in processes:
+            process.join()
+        for process in processes:
+            if process.exitcode:
+                msg = ("A worker process exited with non-zero code "
+                       f"{process.exitcode}.")
+                raise RuntimeError(msg)
 
     if n_jobs > 1:
         for key, value in table_engine_r.items():

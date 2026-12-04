@@ -3,9 +3,10 @@ import pytest
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.cosmology import LambdaCDM, FlatLambdaCDM
-from astropy.table import Table
+from astropy.table import MaskedColumn, Table
+
 from dsigma.precompute import precompute
-from fixtures import test_catalogs
+from test_fixtures import test_catalogs
 
 
 def test_pairs_below_pixel_size():
@@ -53,11 +54,14 @@ def test_warnings_errors(test_catalogs):
         precompute(table_l, table_s, rp_bins, cosmology=cosmology)
 
     # lens redshifts negative
-    table_l = table_l.copy()
     table_l['z'][0] *= -1
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins)
     table_l['z'][0] *= -1
+
+    # bins not sorted
+    with pytest.raises(ValueError):
+        precompute(table_l, table_s, rp_bins[::-1])
 
     # nside invalid
     with pytest.raises(ValueError):
@@ -80,24 +84,56 @@ def test_warnings_errors(test_catalogs):
     with pytest.warns(UserWarning):
         precompute(table_l, table_s, rp_bins, table_n=table_n)
 
+    table_s_orig = table_s
+
     # table_n given but table_s has no `z_bin` column
+    table_s = table_s_orig.copy()
     table_s.remove_columns(['z', 'z_bin'])
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins, table_n=table_n)
 
     # `z_bin` contains negative numbers
+    table_s = table_s_orig.copy()
     table_s['z_bin'] = np.random.randint(0, 4, len(table_s))
     table_s['z_bin'][0] = -1
+    table_s.remove_column('z')
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins, table_n=table_n)
 
     # not all tomographic bins in table_n
+    table_s = table_s_orig.copy()
     table_s['z_bin'] = np.random.randint(0, 5, len(table_s))
+    table_s.remove_column('z')
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins, table_n=table_n)
 
     # `z_l_max` larger than `z`
+    table_s = table_s_orig.copy()
     table_s['z'] = np.random.random(len(table_s)) * 0.5 + 0.2
     table_s['z_l_max'] = table_s['z'] + 0.1
     with pytest.raises(ValueError):
         precompute(table_l, table_s, rp_bins)
+
+    # table contains masked data
+    table_s = table_s_orig.copy()
+    for masked in [True, False]:
+        mask = np.zeros(len(table_s), dtype=bool)
+        if masked:
+            mask[:10] = True
+        table_s['z_bin'] = MaskedColumn(table_s['z_bin'], mask=mask)
+        if masked:
+            with pytest.raises(ValueError):
+                precompute(table_l, table_s, rp_bins)
+
+
+def test_overwrite(test_catalogs):
+    # Check that calling precompute again removes old results.
+
+    table_l, table_s = test_catalogs
+
+    for n in [3, 4, 5]:
+        rp_bins = np.logspace(-1, 0, n)
+        table_l = precompute(table_l, table_s, rp_bins)
+        for key in table_l.colnames:
+            if key[:3] == 'sum':
+                assert table_l[key].data.shape == (len(table_l), n - 1)
