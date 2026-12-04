@@ -10,23 +10,13 @@ from astropy.units import UnitConversionError
 from astropy_healpix import HEALPix
 
 from . import default_cosmology
-<<<<<<< HEAD
-from .helpers import in_degrees, interpolate_over_redshift
-from .physics import (
-    critical_surface_density,
-    effective_critical_surface_density,
-    f_c_eff,
-)
-from .precompute_engine import precompute_engine
 
-__all__ = ["mean_photo_z_offset", "photo_z_dilution_factor", "precompute"]
-=======
 from .helpers import check_table, in_degrees, interpolate_over_redshift
-from .physics import critical_surface_density, effective_critical_surface_density
+from .physics import critical_surface_density, effective_critical_surface_density, f_c_eff
 from .precompute_engine import precompute_engine
 
 __all__ = ['precompute']
->>>>>>> main
+
 
 
 def photo_z_dilution_factor(z_l, table_c, cosmology=None, weighting=-2):
@@ -159,12 +149,9 @@ def get_raw_multiprocessing_array(array):
 
     """
     array_mp = mp.RawArray(
-<<<<<<< HEAD
-        "l" if np.issubdtype(array.dtype, np.integer) else "d", len(array)
-    )
-=======
+
         'q' if np.issubdtype(array.dtype, np.integer) else 'd', len(array))
->>>>>>> main
+
     array_np = np.ctypeslib.as_array(array_mp)
     array_np[:] = array
 
@@ -255,15 +242,12 @@ def precompute(
         msg = "Input lens redshifts must all be non-negative."
         raise ValueError(msg)
 
-<<<<<<< HEAD
-    if not isinstance(nside, int) or not np.isin(nside, 2 ** np.arange(15)):
-=======
     if not np.all(bins[1:] > bins[:-1]):
         msg = "`bins` must be sorted in ascending order."
         raise ValueError(msg)
 
     if not isinstance(nside, int) or not np.isin(nside, 2**np.arange(15)):
->>>>>>> main
+
         msg = f"nside must be a positive power of 2. Received {nside}."
         raise ValueError(msg)
 
@@ -308,9 +292,6 @@ def precompute(
         )
         raise ValueError(msg)
 
-<<<<<<< HEAD
-    hp = HEALPix(nside, order="ring")
-=======
     check_table(table_l, ['ra', 'dec', 'z'])
     check_table(table_s, ['ra', 'dec', 'w', 'e_1', 'e_2'])
     check_table(table_s, [
@@ -323,7 +304,6 @@ def precompute(
         check_table(table_n, ['z', 'n'])
 
     hp = HEALPix(nside, order='ring')
->>>>>>> main
 
     pix_l = hp.lonlat_to_healpix(
         in_degrees(table_l["ra"].quantity), in_degrees(table_l["dec"].quantity)
@@ -463,23 +443,12 @@ def precompute(
     table_engine_r = {}
     n_results = len(table_l) * (len(bins) - 1)
 
-<<<<<<< HEAD
-    key_list = [
-        "sum 1",
-        "sum w_ls",
-        "sum w_ls e_t",
-        "sum w_ls z_s",
-        "sum w_ls e_t sigma_crit",
-        "sum w_ls sigma_crit",
-        'sum w_ls / theta'
-    ]
-=======
+
     key_list = ['sum 1', 'sum w_ls', 'sum w_ls e_t', 'sum w_ls z_s',
-                'sum w_ls e_t sigma_crit', 'sum w_ls sigma_crit']
+                'sum w_ls e_t sigma_crit', 'sum w_ls sigma_crit',  'sum w_ls / theta']
     for key in key_list:
         if key in table_l.colnames:
             table_l.remove_column(key)
->>>>>>> main
 
     # check if we are computing f_c
     if 'f_c_eff' in table_engine_l:
@@ -511,19 +480,14 @@ def precompute(
         theta_bins = np.tile(bins.to(u.rad).value, len(table_l))
         angular_bins = True
     except UnitConversionError:
-<<<<<<< HEAD
+
         angular_bins = False
         bins = bins.to(u.Mpc / cu.littleh, cu.with_H0(cosmology.H0))
         theta_bins = (
             np.tile(bins.value, len(table_l))
             / np.repeat(table_engine_l["d_com"], len(bins))
         ).flatten()
-=======
-        theta_bins = (
-            np.tile(bins.to(u.Mpc / cu.littleh, cu.with_H0(
-                cosmology.H0)).value, len(table_l)) /
-            np.repeat(table_engine_l['d_com'], len(bins))).flatten()
->>>>>>> main
+
         if not comoving:
             theta_bins *= (1 + np.repeat(table_engine_l["z"], len(bins))).flatten()
 
@@ -542,26 +506,9 @@ def precompute(
     # Create a counter shared between processes.
     counter = mp.Value('q', 0)
 
-<<<<<<< HEAD
-    args = (
-        pix_l,
-        n_pix_l,
-        pix_s,
-        n_pix_s,
-        chord_sq_bins,
-        table_engine_l,
-        table_engine_s,
-        table_engine_r,
-        comoving,
-        weighting,
-        nside,
-        q,
-    )
-=======
     args = (pix_l, n_pix_l, pix_s, n_pix_s, chord_sq_bins, table_engine_l,
             table_engine_s, table_engine_r, comoving, weighting, nside,
             counter)
->>>>>>> main
 
     if n_jobs == 1:
         precompute_engine(*args, progress_bar=progress_bar)
